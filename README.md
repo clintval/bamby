@@ -14,10 +14,7 @@ Group BAM records into read groups by the value of a tag.
 Install with mamba, conda, or run directly with pixi:
 
 ```bash
-pixi exec \
-    --channel conda-forge \
-    --channel bioconda \
-    bamby --help
+pixi exec -c conda-forge -c bioconda bamby --help
 ```
 
 ## Introduction
