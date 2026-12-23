@@ -62,10 +62,53 @@ jobs:
       contents: read  # to check out the repository in the called workflow
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] GitHub does not document $/ for reusable workflows
 
+  publish-to-crates-io:
+    name: publish-to-crates-io
+    runs-on: ubuntu-latest
+    needs: tests
+    environment: crates-io
+    permissions:
+      contents: read  # to check out the repository
+      id-token: write  # to publish to crates.io as a trusted publisher
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Check whether this version is already on crates.io
+        id: published
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          url="https://crates.io/api/v1/crates/bamby/$VERSION"
+          agent="bamby release (https://github.com/clintval/bamby)"
+          if curl --silent --fail --output /dev/null --user-agent "$agent" "$url"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Get a short-lived token from crates.io
+        if: ${{ steps.published.outputs.exists == 'false' }}
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+
+      - name: Publish to crates.io
+        if: ${{ steps.published.outputs.exists == 'false' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked
+
   make-changelog:
     name: make-changelog
     runs-on: ubuntu-latest
-    needs: tests
+    needs: publish-to-crates-io
     permissions:
       contents: read  # to check out the tagged commit and its history
     outputs:
